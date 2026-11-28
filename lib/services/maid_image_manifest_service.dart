@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import 'maid_content_cache_store.dart';
 import 'backend_config.dart';
+import 'browser_image_format.dart';
 
 class MaidImageManifestService {
   MaidImageManifestService._();
@@ -98,7 +99,8 @@ class MaidImageManifestService {
 
     final sha1 = _manifestCache?[id]?.trim() ?? '';
     if (sha1.isEmpty) return '';
-    return '$baseUrl$_imagesPath/$id-$sha1.avif';
+    final extension = preferWebPImageUrl() ? '.webp' : '.avif';
+    return '$baseUrl$_imagesPath/$id-$sha1$extension';
   }
 
   static void clearCache() {
