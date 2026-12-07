@@ -13,6 +13,10 @@ class AppFontLoader {
   AppFontLoader._();
 
   static const String fontFamily = 'IceMoon';
+
+  /// 构建期开关：`--dart-define=NO_CUSTOM_FONT=true` 打包无字体版本。
+  static const bool noCustomFont = bool.fromEnvironment('NO_CUSTOM_FONT');
+
   static const String _ttfAssetPath = 'assets/ICE_MOON_FONTS.ttf';
   static const String _woff2AssetPath = 'assets/ICE_MOON_FONTS.woff2';
 
@@ -26,7 +30,7 @@ class AppFontLoader {
   /// 注册字体，使其可用于 TextStyle(fontFamily: 'IceMoon')。
   /// 重复调用是安全的；加载失败会被记录但不阻塞启动。
   static Future<void> load() async {
-    if (_loaded) return;
+    if (_loaded || noCustomFont) return;
     try {
       final loader = FontLoader(fontFamily)
         ..addFont(rootBundle.load(_assetPath));
