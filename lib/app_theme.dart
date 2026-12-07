@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
-const String appFontFamily = 'IceMoon';
+import 'services/app_font_loader.dart';
+
+const String appFontFamily = AppFontLoader.fontFamily;
 
 /// 应用主题（亮 / 暗各一份）。
 ///
-/// [fastMode] 为 Web 端快速模式：不加载 12MB 的 IceMoon 字体，
-/// 改用 Flutter 默认字体（系统默认字体栈）。
+/// [fastMode] 为 Web 端快速模式：字体未注册，改用 Flutter 默认字体
+/// （系统默认字体栈）。正常模式下 IceMoon 已在 runApp 前由
+/// [AppFontLoader] 注册，这里才按名字引用它。
 ThemeData buildAppTheme(Brightness brightness, {bool fastMode = false}) {
   final scheme = ColorScheme.fromSeed(
     seedColor: const Color(0xFFFF5DAF),

@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app_shell.dart';
 import 'app_theme.dart';
+import 'services/app_font_loader.dart';
 import 'services/supabase_service.dart';
 
 Future<void> main() async {
@@ -10,12 +11,13 @@ Future<void> main() async {
   final userAgent = await SupabaseService.buildUserAgent();
   await Supabase.initialize(
     url: SupabaseService.supabaseUrl,
-    anonKey: SupabaseService.supabaseAnonKey,
+    publishableKey: SupabaseService.supabasePublishableKey,
     headers: {
-      'apikey': SupabaseService.supabaseAnonKey,
+      'apikey': SupabaseService.supabasePublishableKey,
       'User-Agent': userAgent,
     },
   );
+  await AppFontLoader.load();
   runApp(const BookingTestApp());
 }
 

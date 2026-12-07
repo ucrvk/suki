@@ -5,7 +5,7 @@ class SupabaseService {
   SupabaseService._();
 
   static const String supabaseUrl = 'https://uzlzkjuijruqanetagxh.supabase.co';
-  static const String supabaseAnonKey = 'sb_publishable_6_fvEEW8e1DNGvtVhXPzxw_h2i04w7b';
+  static const String supabasePublishableKey = 'sb_publishable_6_fvEEW8e1DNGvtVhXPzxw_h2i04w7b';
   static const String _userAgentPrefix = 'sukiApp';
   static const String _userAgentSuffix = 'admin@wenwen12305.top';
 
