@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -34,11 +35,13 @@ class MainApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Web 端 ?fast=1 时跳过自定义字体加载，原生端不受影响。
+    final fastMode = kIsWeb && Uri.base.queryParameters['fast'] == '1';
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       themeMode: ThemeMode.system,
-      theme: buildAppTheme(Brightness.light),
-      darkTheme: buildAppTheme(Brightness.dark),
+      theme: buildAppTheme(Brightness.light, fastMode: fastMode),
+      darkTheme: buildAppTheme(Brightness.dark, fastMode: fastMode),
       home: const AppShell(),
     );
   }

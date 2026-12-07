@@ -568,6 +568,7 @@ class _BookingPageState extends State<BookingPage> {
                           const SizedBox(height: 8),
                           Wrap(
                             spacing: 8,
+                            runSpacing: 8,
                             children: _timeSlots.map((slot) {
                               final booked = _bookedSlotKeys.contains(
                                 '$maidVrcid|$slot',
@@ -578,18 +579,33 @@ class _BookingPageState extends State<BookingPage> {
                               final notOperating = disabledTimeSlots.contains(
                                 slot,
                               );
-                              final disabled =
-                                  notOperating || booked || alreadyBookedByMe;
+                              final isBooked = booked || alreadyBookedByMe;
+                              final disabled = notOperating || isBooked;
                               final isSelected = selectedSlot == slot;
+                              final statusLabel = notOperating
+                                  ? '该时段不营业'
+                                  : isBooked
+                                  ? '已被预约'
+                                  : '可预约';
                               return ChoiceChip(
-                                label: Text(
-                                  notOperating
-                                      ? '$slot（该时段不营业）'
-                                      : booked
-                                      ? '$slot（已约）'
-                                      : alreadyBookedByMe
-                                      ? '$slot（你已约）'
-                                      : slot,
+                                label: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    Text(slot),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      statusLabel,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: isSelected
+                                            ? scheme.onPrimary
+                                            : (disabled
+                                                  ? Colors.grey
+                                                  : scheme.primary),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                                 selected: isSelected,
                                 showCheckmark: false,

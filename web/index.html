@@ -28,7 +28,6 @@
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
-  <link rel="preload" href="assets/loading.woff2" as="font" type="font/woff2" crossorigin>
 
   <title>suki</title>
   <link rel="manifest" href="manifest.json">
@@ -174,6 +173,48 @@
       animation: tipIn 0.5s ease forwards;
     }
 
+    .fast-mode-hint {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--divider-color);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      animation: tipIn 0.5s ease forwards;
+    }
+
+    .fast-mode-hint.is-visible {
+      display: flex;
+    }
+
+    .fast-mode-text {
+      color: var(--text-color);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .fast-mode-button {
+      appearance: none;
+      border: 1px solid var(--card-border);
+      border-radius: 999px;
+      background: var(--title-color);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      padding: 10px 22px;
+      cursor: pointer;
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+
+    .fast-mode-button:hover {
+      filter: brightness(1.05);
+    }
+
+    .fast-mode-button:active {
+      transform: scale(0.97);
+    }
+
     @keyframes tipIn {
       to {
         opacity: 1;
@@ -261,13 +302,20 @@
         </div>
         <div class="loading-divider" aria-hidden="true"></div>
         <ul class="tip-list" id="loading-tips"></ul>
+        <div class="fast-mode-hint" id="fast-mode-hint">
+          <span class="fast-mode-text">加载时间较长？可切换到快速模式（使用系统默认字体，跳过字体加载）</span>
+          <button type="button" class="fast-mode-button" id="fast-mode-button">使用快速模式</button>
+        </div>
       </div>
     </div>
 
   <script src="flutter_bootstrap.js" async></script>
   <script>
     (function () {
-      if ('FontFace' in window && document.fonts) {
+      // 快速模式通过 ?fast=1 传入：跳过加载页字体，应用内改用系统默认字体。
+      var fastMode = new URLSearchParams(window.location.search).get('fast') === '1';
+
+      if (!fastMode && 'FontFace' in window && document.fonts) {
         var fontFace = new FontFace(
           'LoadingOnly',
           'url(assets/loading.woff2) format("woff2")',
@@ -281,6 +329,26 @@
         });
       }
 
+      const fastModeHint = document.getElementById('fast-mode-hint');
+      const fastModeButton = document.getElementById('fast-mode-button');
+
+      function showFastModeHint() {
+        if (fastModeHint && !fastMode) {
+          fastModeHint.classList.add('is-visible');
+        }
+      }
+
+      function enableFastMode() {
+        if (fastMode) return;
+        var url = new URL(window.location.href);
+        url.searchParams.set('fast', '1');
+        window.location.href = url.toString();
+      }
+
+      if (fastModeButton) {
+        fastModeButton.addEventListener('click', enableFastMode);
+      }
+
       const loadingScreen = document.getElementById('loading-screen');
       const tipList = document.getElementById('loading-tips');
       const tips = [
@@ -290,6 +358,7 @@
       ];
 
       let hideTimer = null;
+      let slowTimer = null;
       let observer = null;
       let hidden = false;
 
@@ -312,6 +381,10 @@
         }
         hidden = true;
         loadingScreen.classList.add('is-hiding');
+        if (slowTimer) {
+          window.clearTimeout(slowTimer);
+          slowTimer = null;
+        }
         if (hideTimer) {
           window.clearTimeout(hideTimer);
         }
@@ -335,6 +408,17 @@
       }
 
       renderTips();
+
+      // 3 秒内就绪则直接进主界面；超过 3 秒才显示快速模式按钮。
+      if (!fastMode) {
+        slowTimer = window.setTimeout(function () {
+          slowTimer = null;
+          if (!hidden) {
+            showFastModeHint();
+          }
+        }, 3000);
+      }
+
       checkFlutterReady();
 
       observer = new MutationObserver(function () {
