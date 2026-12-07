@@ -26,8 +26,10 @@ Future<void> main() async {
   await MaidContentCacheStore.ensureInitialized();
   await QueueTabSettings.load();
 
-  // Web 端 ?fast=1 时跳过 12MB 字体加载，改用系统默认字体；原生端始终加载。
-  final fastMode = kIsWeb && Uri.base.queryParameters['fast'] == '1';
+  // Web 端 ?fast=1 跳过字体；原生端由 NO_CUSTOM_FONT 构建开关决定。
+  final fastMode = kIsWeb
+      ? Uri.base.queryParameters['fast'] == '1'
+      : AppFontLoader.noCustomFont;
   if (!fastMode) {
     await AppFontLoader.load();
   }

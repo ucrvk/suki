@@ -40,8 +40,16 @@ jobs:
         run: |
           VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: //')
           TAG=$(echo "$VERSION" | cut -d'+' -f1)
+          if [[ "$VERSION" == *+* ]]; then
+            NOFONT_VERSION="${VERSION%%+*}-noFont${VERSION#*+}"
+          else
+            NOFONT_VERSION="${VERSION}-noFont"
+          fi
+          NOFONT_TAG=$(echo "$NOFONT_VERSION" | cut -d'+' -f1)
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=v$TAG" >> "$GITHUB_OUTPUT"
+          echo "nofont_version=$NOFONT_VERSION" >> "$GITHUB_OUTPUT"
+          echo "nofont_tag=$NOFONT_TAG" >> "$GITHUB_OUTPUT"
 
       - name: Decode keystore
         shell: bash
@@ -58,8 +66,62 @@ jobs:
           storeFile=upload-keystore.jks
           EOF
 
-      - name: Build signed APK (arm64)
-        run: flutter build apk --release --target-platform android-arm64
+      - name: Build signed APK with font (arm64)
+        shell: bash
+        run: |
+          flutter build apk --release --target-platform android-arm64
+          VERSION=${{ steps.version.outputs.version }}
+          TAG=$(echo "$VERSION" | cut -d'+' -f1)
+          mv build/app/outputs/flutter-apk/app-release.apk \
+            build/app/outputs/flutter-apk/suki_v${TAG}_arm64.apk
+
+      - name: Build signed APK without custom font (arm64)
+        shell: bash
+        run: |
+          # 从打包中移除 12MB 的 IceMoon TTF，版本号加 -noFont，并用构建开关让主题走系统字体
+          cp pubspec.yaml pubspec.yaml.with-font
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path('pubspec.yaml')
+          content = path.read_text()
+          font_block = """    - path: assets/ICE_MOON_FONTS.ttf
+                platforms:
+                  - android
+                  - ios
+                  - macos
+                  - windows
+                  - linux
+          """
+          if font_block not in content:
+              raise SystemExit('Font asset block not found in pubspec.yaml')
+          content = content.replace(font_block, '')
+
+          def add_no_font(match):
+              version = match.group(1)
+              build = match.group(2) or ''
+              return f'version: {version}-noFont+{build}' if build else f'version: {version}-noFont'
+
+          content, count = re.subn(
+              r'^version:\s*([^\s+]+)(?:\+(\S+))?\s*$',
+              add_no_font,
+              content,
+              count=1,
+              flags=re.M,
+          )
+          if count != 1:
+              raise SystemExit('version line not found in pubspec.yaml')
+          path.write_text(content)
+          PY
+          flutter pub get
+          flutter build apk --release --target-platform android-arm64 \
+            --dart-define=NO_CUSTOM_FONT=true
+          VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: //')
+          NOFONT_TAG=$(echo "$VERSION" | cut -d'+' -f1)
+          mv build/app/outputs/flutter-apk/app-release.apk \
+            build/app/outputs/flutter-apk/suki_v${NOFONT_TAG}_arm64.apk
+          mv pubspec.yaml.with-font pubspec.yaml
 
       - name: Find previous tag
         id: prev_tag
@@ -69,26 +131,27 @@ jobs:
           PREV_TAG=$(git tag --sort=-version:refname | grep '^v[0-9]' | grep -vx "${{ steps.version.outputs.tag }}" | head -n 1 || true)
           echo "prev_tag=$PREV_TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Rename APK
+      - name: Create release notes
         shell: bash
         run: |
           VERSION=${{ steps.version.outputs.version }}
           TAG=$(echo "$VERSION" | cut -d'+' -f1)
-          mv build/app/outputs/flutter-apk/app-release.apk \
-            build/app/outputs/flutter-apk/suki_v${TAG}_arm64.apk
-
-      - name: Create release notes
-        shell: bash
-        run: |
+          NOFONT_TAG=${{ steps.version.outputs.nofont_tag }}
           if [ -n "${{ steps.prev_tag.outputs.prev_tag }}" ]; then
             cat > release_notes.md <<EOF
           Auto build from main branch because pubspec.yaml changed.
+
+          - suki_v${TAG}_arm64.apk (v${TAG}): full build with IceMoon font
+          - suki_v${NOFONT_TAG}_arm64.apk (v${NOFONT_TAG}): lightweight build with system default font
 
           [Full Changelog](https://github.com/${{ github.repository }}/compare/${{ steps.prev_tag.outputs.prev_tag }}...${{ steps.version.outputs.tag }})
           EOF
           else
             cat > release_notes.md <<EOF
           Auto build from main branch because pubspec.yaml changed.
+
+          - suki_v${TAG}_arm64.apk (v${TAG}): full build with IceMoon font
+          - suki_v${NOFONT_TAG}_arm64.apk (v${NOFONT_TAG}): lightweight build with system default font
           EOF
           fi
 
@@ -98,8 +161,10 @@ jobs:
         run: |
           VERSION=${{ steps.version.outputs.version }}
           TAG=$(echo "$VERSION" | cut -d'+' -f1)
+          NOFONT_TAG=${{ steps.version.outputs.nofont_tag }}
           gh release create "v${TAG}" \
             build/app/outputs/flutter-apk/suki_v${TAG}_arm64.apk \
+            build/app/outputs/flutter-apk/suki_v${NOFONT_TAG}_arm64.apk \
           --target main \
           --title "v${TAG}" \
           --notes-file release_notes.md \
