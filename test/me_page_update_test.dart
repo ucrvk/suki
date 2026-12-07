@@ -22,7 +22,7 @@ void main() {
     );
     await Supabase.initialize(
       url: 'https://example.supabase.co',
-      anonKey: 'test-key',
+      publishableKey: 'test-key',
       httpClient: MockClient((_) async => http.Response('[]', 200)),
       authOptions: const FlutterAuthClientOptions(
         localStorage: EmptyLocalStorage(),

@@ -36,7 +36,7 @@ void main() {
     );
     await Supabase.initialize(
       url: 'https://example.supabase.co',
-      anonKey: 'test-key',
+      publishableKey: 'test-key',
       httpClient: MockClient((request) async {
         expect(request.headers.containsKey('x-suki-app-version'), isFalse);
         if (request.url.path == '/auth/v1/signup') {

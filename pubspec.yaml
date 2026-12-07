@@ -45,7 +45,9 @@ flutter:
   uses-material-design: true
   assets:
     - assets/icon_board_inverse.png
-  fonts:
-    - family: IceMoon
-      fonts:
-        - asset: assets/ICE_MOON_FONTS.ttf
+    # 字体作为普通 asset 按需加载，不放进 fonts: 声明：
+    # Flutter Web 会无条件下载 fonts: 下声明的全部字体（flutter/flutter#122282），
+    # 那样快速模式无法跳过这个文件。改由 AppFontLoader 用 FontLoader 显式加载。
+    # Web 使用 WOFF2（5.5MB，字形与 TTF 完全相同）；原生端 FontLoader 只支持 TTF。
+    - assets/ICE_MOON_FONTS.ttf
+    - assets/ICE_MOON_FONTS.woff2

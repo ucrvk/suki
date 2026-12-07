@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app_shell.dart';
 import 'app_theme.dart';
+import 'services/app_font_loader.dart';
 import 'services/global_cache_refresh_service.dart';
 import 'services/maid_content_cache_store.dart';
 import 'services/queue_tab_settings.dart';
@@ -16,27 +17,33 @@ Future<void> main() async {
   final userAgent = await SupabaseService.buildUserAgent();
   await Supabase.initialize(
     url: SupabaseService.supabaseUrl,
-    anonKey: SupabaseService.supabaseAnonKey,
+    publishableKey: SupabaseService.supabasePublishableKey,
     headers: {
-      'apikey': SupabaseService.supabaseAnonKey,
+      'apikey': SupabaseService.supabasePublishableKey,
       'User-Agent': userAgent,
     },
   );
   await MaidContentCacheStore.ensureInitialized();
   await QueueTabSettings.load();
 
+  // Web 端 ?fast=1 时跳过 12MB 字体加载，改用系统默认字体；原生端始终加载。
+  final fastMode = kIsWeb && Uri.base.queryParameters['fast'] == '1';
+  if (!fastMode) {
+    await AppFontLoader.load();
+  }
+
   // 首帧前启动，但不阻塞启动：全局公共数据缓存只刷新一次。
   unawaited(GlobalCacheRefreshService.refreshOnLaunch());
-  runApp(const MainApp());
+  runApp(MainApp(fastMode: fastMode));
 }
 
 class MainApp extends StatelessWidget {
-  const MainApp({super.key});
+  const MainApp({super.key, this.fastMode = false});
+
+  final bool fastMode;
 
   @override
   Widget build(BuildContext context) {
-    // Web 端 ?fast=1 时跳过自定义字体加载，原生端不受影响。
-    final fastMode = kIsWeb && Uri.base.queryParameters['fast'] == '1';
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       themeMode: ThemeMode.system,

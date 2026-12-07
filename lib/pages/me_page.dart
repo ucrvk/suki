@@ -13,9 +13,11 @@ import '../services/global_cache_refresh_service.dart';
 import '../services/maid_catalog_cache_service.dart';
 import '../services/queue_tab_settings.dart';
 import '../services/supabase_service.dart';
+import '../services/user_lookup_service.dart';
 import '../widgets/announcement_card.dart';
 import '../widgets/main_app_bar.dart';
 import '../widgets/responsive_shell.dart';
+import '../widgets/timed_cached_network_image.dart';
 import 'account_settings_page.dart';
 
 class MePage extends StatefulWidget {
@@ -53,6 +55,12 @@ class _MePageState extends State<MePage> {
   final _registerPasswordController = TextEditingController();
   final _registerConfirmController = TextEditingController();
 
+  final _userLookupController = TextEditingController();
+  List<UserLookupResult> _userLookupResults = const [];
+  bool _userLookupLoading = false;
+  bool _userLookupSearched = false;
+  String? _userLookupError;
+
   @override
   void initState() {
     super.initState();
@@ -89,6 +97,7 @@ class _MePageState extends State<MePage> {
     _registerEmailController.dispose();
     _registerPasswordController.dispose();
     _registerConfirmController.dispose();
+    _userLookupController.dispose();
 
     super.dispose();
   }
@@ -604,6 +613,38 @@ class _MePageState extends State<MePage> {
     ).showSnackBar(SnackBar(content: Text(message)));
   }
 
+  Future<void> _searchUsers() async {
+    final keyword = _userLookupController.text.trim();
+    if (keyword.isEmpty) {
+      setState(() {
+        _userLookupError = '请输入用户名或 QQ 名';
+        _userLookupSearched = false;
+        _userLookupResults = const [];
+      });
+      return;
+    }
+
+    setState(() {
+      _userLookupLoading = true;
+      _userLookupError = null;
+      _userLookupSearched = true;
+      _userLookupResults = const [];
+    });
+
+    try {
+      final results = await UserLookupService.search(keyword);
+      if (!mounted) return;
+      setState(() => _userLookupResults = results);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _userLookupError = '查询失败：$e');
+    } finally {
+      if (mounted) {
+        setState(() => _userLookupLoading = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final wide = ShellScope.isWide(context);
@@ -636,6 +677,8 @@ class _MePageState extends State<MePage> {
         _buildNoticeSection(),
         const SizedBox(height: 12),
         _buildQueueSection(),
+        const SizedBox(height: 12),
+        _buildUserLookupSection(),
         const SizedBox(height: 12),
         _buildMetaSection(),
       ],
@@ -730,6 +773,169 @@ class _MePageState extends State<MePage> {
             },
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildUserLookupSection() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF1F1B24) : Colors.white;
+    final titleColor = isDark
+        ? const Color(0xFFF1EAF8)
+        : const Color(0xFF3A3250);
+    final subColor = isDark ? const Color(0xFFB6AABF) : const Color(0xFF7A7188);
+    final borderColor = isDark
+        ? const Color(0xFF4A3A50)
+        : const Color(0xFFE7DDEB);
+
+    return Material(
+      color: cardBg,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.person_search_outlined),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '用户查询',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: titleColor,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '输入用户名或 QQ 名，反查对应资料',
+                        style: TextStyle(color: subColor),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('user-lookup-input'),
+              controller: _userLookupController,
+              enabled: !_userLookupLoading,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _searchUsers(),
+              decoration: InputDecoration(
+                hintText: '用户名或 QQ 名',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _userLookupLoading
+                    ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    : IconButton(
+                        key: const Key('user-lookup-search-button'),
+                        onPressed: _searchUsers,
+                        icon: const Icon(Icons.arrow_forward),
+                        tooltip: '查询',
+                      ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: borderColor),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: borderColor),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+              ),
+            ),
+            if (_userLookupError != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  _userLookupError!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            if (_userLookupSearched &&
+                !_userLookupLoading &&
+                _userLookupError == null &&
+                _userLookupResults.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text('没有找到匹配的用户', style: TextStyle(color: subColor)),
+              ),
+            if (_userLookupResults.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              const Divider(height: 1),
+              ..._userLookupResults.map(
+                (user) => _buildUserLookupTile(user, titleColor, subColor),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUserLookupTile(
+    UserLookupResult user,
+    Color titleColor,
+    Color subColor,
+  ) {
+    final name = user.username.isEmpty ? user.qqName : user.username;
+    final initial = name.isNotEmpty ? name.characters.first : '?';
+    final avatar = user.avatarUrl.isEmpty
+        ? CircleAvatar(child: Text(initial))
+        : ClipOval(
+            child: TimedCachedNetworkImage(
+              imageUrl: user.avatarUrl,
+              width: 40,
+              height: 40,
+              fit: BoxFit.cover,
+              placeholder: (context, url) => CircleAvatar(child: Text(initial)),
+              errorWidget: (context, url, error) =>
+                  CircleAvatar(child: Text(initial)),
+            ),
+          );
+    final info = <String>[
+      if (user.username.isNotEmpty) '用户名：${user.username}',
+      if (user.qqName.isNotEmpty) 'QQ 名：${user.qqName}',
+      if (user.role.isNotEmpty) '身份：${user.role}',
+    ].join(' · ');
+
+    return ListTile(
+      leading: avatar,
+      title: Text(
+        name.isEmpty ? '未命名用户' : name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontWeight: FontWeight.w700, color: titleColor),
+      ),
+      subtitle: Text(
+        info,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: subColor),
       ),
     );
   }
