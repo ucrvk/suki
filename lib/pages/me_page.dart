@@ -7,6 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../services/active_maid_settings.dart';
 import '../services/app_update_service.dart';
 import '../services/auth_log_service.dart';
 import '../services/global_cache_refresh_service.dart';
@@ -46,6 +47,7 @@ class _MePageState extends State<MePage> {
   String _appVersion = '-';
   StreamSubscription<AuthState>? _authStateSub;
   late final VoidCallback _queueTabListener;
+  late final VoidCallback _activeMaidListener;
   late final VoidCallback _globalRefreshListener;
 
   final _emailController = TextEditingController();
@@ -75,6 +77,12 @@ class _MePageState extends State<MePage> {
       }
     };
     QueueTabSettings.enabledNotifier.addListener(_queueTabListener);
+    _activeMaidListener = () {
+      if (mounted) {
+        setState(() {});
+      }
+    };
+    ActiveMaidSettings.enabledNotifier.addListener(_activeMaidListener);
     _globalRefreshListener = () {
       unawaited(_reloadAnnouncementFromCache());
     };
@@ -89,6 +97,7 @@ class _MePageState extends State<MePage> {
   @override
   void dispose() {
     QueueTabSettings.enabledNotifier.removeListener(_queueTabListener);
+    ActiveMaidSettings.enabledNotifier.removeListener(_activeMaidListener);
     GlobalCacheRefreshService.revision.removeListener(_globalRefreshListener);
     _authStateSub?.cancel();
     _emailController.dispose();
@@ -940,6 +949,12 @@ class _MePageState extends State<MePage> {
     );
   }
 
+  Future<void> _onActiveOnlyChanged(bool enabled) async {
+    await ActiveMaidSettings.setEnabled(enabled);
+    await MaidCatalogCacheService.reapplyActiveFilter();
+    GlobalCacheRefreshService.revision.value++;
+  }
+
   Widget _buildNoticeSection() {
     return AnnouncementCard(text: _announcement ?? '');
   }
@@ -1090,6 +1105,21 @@ class _MePageState extends State<MePage> {
             value: QueueTabSettings.enabledNotifier.value,
             onChanged: (enabled) =>
                 unawaited(QueueTabSettings.setEnabled(enabled)),
+          ),
+          SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+            title: Text(
+              '仅显示活跃店员',
+              style: TextStyle(fontWeight: FontWeight.w800, color: titleColor),
+            ),
+            subtitle: Text(
+              ActiveMaidSettings.enabledNotifier.value
+                  ? '仅显示活跃名单中的店员'
+                  : '打开后只显示活跃名单中的店员',
+              style: TextStyle(color: subColor),
+            ),
+            value: ActiveMaidSettings.enabledNotifier.value,
+            onChanged: (enabled) => unawaited(_onActiveOnlyChanged(enabled)),
           ),
           const SizedBox(height: 8),
         ],

@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app_shell.dart';
 import 'app_theme.dart';
+import 'services/active_maid_settings.dart';
 import 'services/app_font_loader.dart';
 import 'services/global_cache_refresh_service.dart';
 import 'services/maid_content_cache_store.dart';
@@ -25,6 +26,7 @@ Future<void> main() async {
   );
   await MaidContentCacheStore.ensureInitialized();
   await QueueTabSettings.load();
+  await ActiveMaidSettings.load();
 
   // Web 端 ?fast=1 跳过字体；原生端由 NO_CUSTOM_FONT 构建开关决定。
   final fastMode = kIsWeb
