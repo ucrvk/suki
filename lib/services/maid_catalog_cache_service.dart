@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:developer' as dev;
 
+import 'active_maid_service.dart';
+import 'active_maid_settings.dart';
 import 'maid_content_cache_store.dart';
 import 'maid_image_manifest_service.dart';
 import 'supabase_service.dart';
@@ -37,9 +40,23 @@ class MaidCatalogCacheService {
   static MaidCatalogSnapshot? _snapshot;
   static Future<MaidCatalogSnapshot>? _refreshing;
 
+  // 「仅显示活跃店员」过滤条件。列表未加载成功时 activeIds 为 null，
+  // 此时不做任何额外隐藏，避免拉取失败导致女仆全部消失。
+  static Set<String>? _activeIds;
+  static bool _activeOnly = false;
+
+  static void configureActiveFilter({
+    Set<String>? activeIds,
+    required bool activeOnly,
+  }) {
+    _activeIds = activeIds;
+    _activeOnly = activeOnly;
+  }
+
   static Future<MaidCatalogSnapshot?> loadCachedSnapshot() async {
     await MaidContentCacheStore.ensureInitialized();
     await MaidImageManifestService.fetchManifest(forceRefresh: false);
+    await _syncActiveFilter(forceRefresh: false);
     if (!MaidContentCacheStore.containsKey(_cacheKey)) {
       return null;
     }
@@ -58,6 +75,7 @@ class MaidCatalogCacheService {
     if (!forceRefresh) {
       if (_snapshot != null) {
         await MaidImageManifestService.fetchManifest(forceRefresh: false);
+        await _syncActiveFilter(forceRefresh: false);
         _snapshot = _normalizeSnapshotImages(_snapshot!);
         return _snapshot!;
       }
@@ -81,8 +99,46 @@ class MaidCatalogCacheService {
     _snapshot = null;
   }
 
+  static Future<void> _syncActiveFilter({required bool forceRefresh}) async {
+    final activeIds = await ActiveMaidService.fetchActiveIds(
+      forceRefresh: forceRefresh,
+    );
+    configureActiveFilter(
+      activeIds: activeIds,
+      activeOnly: ActiveMaidSettings.enabledNotifier.value,
+    );
+  }
+
+  /// 开关切换后，用当前活跃列表重建隐藏集合并写回缓存，无需重新请求 Supabase。
+  static Future<void> reapplyActiveFilter() async {
+    await _syncActiveFilter(forceRefresh: false);
+    final snapshot = _snapshot;
+    if (snapshot == null) return;
+
+    final rebuilt = _buildSnapshot(
+      maids: snapshot.maids,
+      reservations: snapshot.reservations,
+      timeSlots: snapshot.timeSlots,
+      bookingEnabled: snapshot.bookingEnabled,
+      announcement: snapshot.announcement,
+      fetchedAt: snapshot.fetchedAt,
+    );
+    _snapshot = rebuilt;
+    try {
+      await MaidContentCacheStore.ensureInitialized();
+      await MaidContentCacheStore.write(_cacheKey, _snapshotToCache(rebuilt));
+    } catch (e, st) {
+      dev.log(
+        'Failed to cache snapshot with active filter: $e',
+        name: 'MaidCatalogCacheService',
+        stackTrace: st,
+      );
+    }
+  }
+
   static Future<MaidCatalogSnapshot> _fetchAndCacheSnapshot() async {
     await MaidImageManifestService.fetchManifest(forceRefresh: true);
+    await _syncActiveFilter(forceRefresh: true);
 
     final rows = await SupabaseService.client
         .from('suki_booking')
@@ -197,7 +253,7 @@ class MaidCatalogCacheService {
       normalizedMaids.add(normalized);
       maidByVrcid[vrcid] = normalized;
       maidImageByVrcid[vrcid] = resolvedImage;
-      if (_shouldHideMaid(normalized)) {
+      if (shouldHideVrcid(normalized, vrcid, _activeIds, _activeOnly)) {
         hiddenMaidVrcids.add(vrcid);
       }
     }
@@ -237,6 +293,22 @@ class MaidCatalogCacheService {
       announcement: snapshot.announcement,
       fetchedAt: snapshot.fetchedAt,
     );
+  }
+
+  /// 前台/鱼七无条件隐藏；活跃过滤开启时，不在列表中的也隐藏。
+  /// 列表未加载成功（activeIds == null）时不额外隐藏，避免误伤。
+  static bool shouldHideVrcid(
+    Map<String, dynamic> maid,
+    String vrcid,
+    Set<String>? activeIds,
+    bool activeOnly,
+  ) {
+    if (vrcid.isEmpty) return false;
+    if (_shouldHideMaid(maid)) return true;
+    if (activeOnly && (activeIds == null || !activeIds.contains(vrcid))) {
+      return true;
+    }
+    return false;
   }
 
   static bool _shouldHideMaid(Map<String, dynamic> maid) {
